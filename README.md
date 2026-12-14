@@ -65,7 +65,7 @@ python rag.py handout.pdf examples/biology.md
 The front-end runs on **Vercel** and the API on **Render** (both have free tiers).
 
 1. **API on Render** – [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/borbathulio/rag-studies)
-   Uses `render.yaml`. Fill in `ANTHROPIC_API_KEY` when asked. `DAILY_LIMIT` defaults to 50 questions/day.
+   Uses `render.yaml`. Fill in `ANTHROPIC_API_KEY` when asked. `DAILY_LIMIT` defaults to 20 questions/day.
 2. **Front-end on Vercel** – [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fborbathulio%2Frag-studies&root-directory=web&env=API_URL)
    Root directory: `web`. Set `API_URL` to the Render URL (e.g. `https://rag-studies-api.onrender.com`).
 

@@ -10,6 +10,6 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: DAILY_LIMIT
-        value: "50"
+        value: "20"
       - key: PYTHON_VERSION
         value: "3.12.8"
