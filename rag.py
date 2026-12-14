@@ -1,6 +1,6 @@
-"""Assistente de estudos: pergunte sobre suas apostilas (PDF/Markdown) e receba respostas com a página citada.
+"""Study assistant: ask questions about your PDFs and Markdown notes and get answers that cite the exact page.
 
-Uso: python rag.py apostila.pdf anotacoes.md ...
+Usage: python rag.py handout.pdf notes.md ...
 """
 import math
 import re
@@ -14,8 +14,8 @@ from pypdf import PdfReader
 MODEL = "claude-opus-5-5"
 TOP_K = 8
 
-SYSTEM = """Você é um assistente de estudos. Responda em português usando apenas os documentos fornecidos.
-Se a resposta não estiver neles, diga que não encontrou nos materiais. Seja direto."""
+SYSTEM = """You are a study assistant. Answer using only the provided documents, in the same language as the question.
+If the answer is not in them, say you could not find it in the materials. Be direct. Use plain text, no Markdown."""
 
 
 def load(path: str) -> list[dict]:
@@ -23,12 +23,12 @@ def load(path: str) -> list[dict]:
     p = Path(path)
     if p.suffix.lower() == ".pdf":
         return [
-            {"label": f"{p.name}, p. {i}", "text": page.extract_text() or ""}
+            {"label": f"{p.name}, p. {i}", "file": p.name, "page": i, "text": page.extract_text() or ""}
             for i, page in enumerate(PdfReader(p).pages, start=1)
         ]
     sections = re.split(r"(?m)^(?=#{1,6} )", p.read_text(encoding="utf-8"))
     return [
-        {"label": f"{p.name}, seção \"{s.splitlines()[0].lstrip('# ').strip()}\"", "text": s}
+        {"label": f"{p.name}, section \"{s.splitlines()[0].lstrip('# ').strip()}\"", "file": p.name, "page": None, "text": s}
         for s in sections if s.strip()
     ]
 
@@ -39,7 +39,7 @@ def tokens(text: str) -> list[str]:
 
 def retrieve(chunks: list[dict], question: str, k: int = TOP_K) -> list[dict]:
     """BM25 ranking over the chunks."""
-    # shortcut: keyword search misses synonyms; switch to embeddings if answers come back "não encontrei" too often
+    # shortcut: keyword search misses synonyms; switch to embeddings if answers often come back "not found"
     docs = [Counter(tokens(c["text"])) for c in chunks]
     avg = sum(sum(d.values()) for d in docs) / max(len(docs), 1)
     df = Counter(t for d in docs for t in d)
@@ -58,10 +58,11 @@ def retrieve(chunks: list[dict], question: str, k: int = TOP_K) -> list[dict]:
     return [c for c, d in ranked[:k] if score(d) > 0]
 
 
-def ask(client: anthropic.Anthropic, chunks: list[dict], question: str) -> str:
+def ask(client: anthropic.Anthropic, chunks: list[dict], question: str) -> dict:
+    """Returns {"answer": text with [n] markers, "sources": [{"label", "file", "page"}]}."""
     hits = retrieve(chunks, question)
     if not hits:
-        return "Não encontrei nada sobre isso nos materiais."
+        return {"answer": "I could not find anything about this in your materials.", "sources": []}
 
     content = [
         {
@@ -83,7 +84,7 @@ def ask(client: anthropic.Anthropic, chunks: list[dict], question: str) -> str:
         messages=[{"role": "user", "content": content}],
     )
     if msg.stop_reason == "refusal":
-        return "O modelo recusou responder."
+        return {"answer": "The model declined to answer.", "sources": []}
 
     answer, sources = "", []
     for block in msg.content:
@@ -91,20 +92,19 @@ def ask(client: anthropic.Anthropic, chunks: list[dict], question: str) -> str:
             continue
         answer += block.text
         for cit in block.citations or []:
-            label = hits[cit.document_index]["label"]
-            if label not in sources:
-                sources.append(label)
-            answer += f" [{sources.index(label) + 1}]"
-    if sources:
-        answer += "\n\nFontes:\n" + "\n".join(f"  [{i}] {s}" for i, s in enumerate(sources, 1))
-    return answer
+            hit = hits[cit.document_index]
+            source = {k: hit[k] for k in ("label", "file", "page")}
+            if source not in sources:
+                sources.append(source)
+            answer += f" [{sources.index(source) + 1}]"
+    return {"answer": answer, "sources": sources}
 
 
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     chunks = [c for path in sys.argv[1:] for c in load(path)]
-    print(f"{len(chunks)} trechos carregados. Faça sua pergunta (Ctrl+D para sair).")
+    print(f"{len(chunks)} chunks loaded. Ask a question (Ctrl+D to quit).")
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
     while True:
         try:
@@ -112,7 +112,10 @@ def main() -> None:
         except EOFError:
             break
         if question:
-            print("\n" + ask(client, chunks, question))
+            result = ask(client, chunks, question)
+            print("\n" + result["answer"])
+            for i, src in enumerate(result["sources"], 1):
+                print(f"  [{i}] {src['label']}")
 
 
 if __name__ == "__main__":

@@ -1,21 +1,21 @@
 from rag import load, retrieve
 
-CHUNKS = load("exemplos/biologia.md")
+CHUNKS = load("examples/biology.md")
 
 
 def test_markdown_split_by_section():
     labels = [c["label"] for c in CHUNKS]
-    assert 'biologia.md, seção "Mitocôndria"' in labels
-    assert 'biologia.md, seção "Ribossomo"' in labels
+    assert 'biology.md, section "Mitochondria"' in labels
+    assert 'biology.md, section "Ribosome"' in labels
 
 
 def test_retrieve_ranks_relevant_section_first():
-    top = retrieve(CHUNKS, "Qual organela faz a síntese de proteínas?")
-    assert top[0]["label"].endswith('"Ribossomo"')
+    top = retrieve(CHUNKS, "Which organelle performs protein synthesis?")
+    assert top[0]["label"].endswith('"Ribosome"')
 
 
 def test_retrieve_returns_nothing_for_unrelated_question():
-    assert retrieve(CHUNKS, "quem ganhou a copa xyz") == []
+    assert retrieve(CHUNKS, "football championship winner") == []
 
 
 def test_ask_maps_citations_to_pages():
@@ -23,8 +23,26 @@ def test_ask_maps_citations_to_pages():
     from rag import ask
 
     cit = NS(document_index=0)
-    msg = NS(stop_reason="end_turn", content=[NS(type="text", text="O ribossomo.", citations=[cit])])
+    msg = NS(stop_reason="end_turn", content=[NS(type="text", text="The ribosome.", citations=[cit])])
     client = NS(beta=NS(messages=NS(create=lambda **kw: msg)))
-    out = ask(client, CHUNKS, "síntese de proteínas")
-    assert 'O ribossomo. [1]' in out
-    assert '[1] biologia.md, seção "Ribossomo"' in out
+    out = ask(client, CHUNKS, "protein synthesis")
+    assert out["answer"] == "The ribosome. [1]"
+    assert out["sources"] == [{"label": 'biology.md, section "Ribosome"', "file": "biology.md", "page": None}]
+
+
+def test_api_validates_uploads(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    from fastapi.testclient import TestClient
+    import api
+
+    monkeypatch.setattr(api, "ask", lambda client, chunks, q: {"answer": f"{len(chunks)} chunks", "sources": []})
+    http = TestClient(api.app)
+
+    ok = http.post("/api/ask", data={"question": "ribosome"},
+                   files=[("files", ("biology.md", open("examples/biology.md", "rb")))])
+    assert ok.status_code == 200 and ok.json()["answer"] == "4 chunks"
+
+    bad = http.post("/api/ask", data={"question": "x"}, files=[("files", ("../evil.exe", b"x"))])
+    assert bad.status_code == 400
+
+    assert http.post("/api/ask", data={"question": "x"}).status_code == 400
