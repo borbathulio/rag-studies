@@ -1,5 +1,7 @@
 """HTTP API for the web front-end. Run: uvicorn api:app --reload"""
+import os
 import tempfile
+from datetime import date
 from pathlib import Path
 
 import anthropic
@@ -9,6 +11,10 @@ from rag import ask, load
 
 MAX_BYTES = 20 * 1024 * 1024  # per file
 ALLOWED = {".pdf", ".md"}
+DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "0"))  # questions per day across all visitors; 0 = unlimited
+
+# shortcut: in-memory, per process, resets on restart; move to Redis if the demo runs on several instances
+usage = {"day": date.today(), "count": 0}
 
 app = FastAPI()
 client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
@@ -37,6 +43,13 @@ async def ask_endpoint(question: str = Form(..., max_length=2000), files: list[U
                 chunks += load(str(path))
             except Exception:
                 raise HTTPException(400, f"Could not read {name}.")
+
+    if DAILY_LIMIT:
+        if usage["day"] != date.today():
+            usage.update(day=date.today(), count=0)
+        if usage["count"] >= DAILY_LIMIT:
+            raise HTTPException(429, "This demo reached its daily question limit. Try again tomorrow, or run it locally.")
+        usage["count"] += 1
 
     try:
         return ask(client, chunks, question)

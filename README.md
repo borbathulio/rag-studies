@@ -2,6 +2,8 @@
 
 Upload your study materials (**PDF** or **Markdown**), ask questions, and get answers that cite the **exact page** they came from. Click a citation to open the original PDF at that page.
 
+**Live demo:** _coming soon_
+
 ![Study Assistant screenshot](docs/screenshot.png)
 
 **Stack:** Next.js 16 · React 19 · TypeScript · Tailwind CSS · Python · FastAPI · Claude API
@@ -30,6 +32,8 @@ rag-studies/
 - **BM25 instead of embeddings.** Zero infrastructure and fully explainable ranking. The trade-off is that synonyms are missed; embeddings are the natural next step.
 - **Stateless API.** Files are sent with each question, so the back-end stores nothing about the user and can run on serverless platforms. For very large PDFs, caching the parsed chunks would be the next step.
 - **Next.js rewrites** forward `/api/*` to the Python service, so the browser talks to a single origin and no CORS configuration is needed.
+- **Cost guard for the public demo.** `DAILY_LIMIT` caps how many questions the API answers per day, so a public link cannot run up an unbounded bill.
+- **Light/dark theme** follows the OS by default, can be toggled, and is applied before first paint to avoid a flash of the wrong theme.
 - **PDFs never leave the browser for display.** Citation links open a local `blob:` URL with `#page=N`, so there is no file storage on the server.
 
 ## Running locally
@@ -55,6 +59,17 @@ There is also a command-line version:
 ```bash
 python rag.py handout.pdf examples/biology.md
 ```
+
+## Deployment
+
+The front-end runs on **Vercel** and the API on **Render** (both have free tiers).
+
+1. **API on Render** – [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/borbathulio/rag-studies)
+   Uses `render.yaml`. Fill in `ANTHROPIC_API_KEY` when asked. `DAILY_LIMIT` defaults to 50 questions/day.
+2. **Front-end on Vercel** – [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fborbathulio%2Frag-studies&root-directory=web&env=API_URL)
+   Root directory: `web`. Set `API_URL` to the Render URL (e.g. `https://rag-studies-api.onrender.com`).
+
+Also set a monthly spend limit in the Anthropic Console as a second safety net. On Render's free tier the API sleeps when idle, so the first question after a pause can take about a minute.
 
 ## Tests
 

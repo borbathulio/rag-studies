@@ -46,3 +46,21 @@ def test_api_validates_uploads(monkeypatch):
     assert bad.status_code == 400
 
     assert http.post("/api/ask", data={"question": "x"}).status_code == 400
+
+
+def test_api_daily_limit(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    from fastapi.testclient import TestClient
+    import api
+
+    monkeypatch.setattr(api, "ask", lambda client, chunks, q: {"answer": "ok", "sources": []})
+    monkeypatch.setattr(api, "DAILY_LIMIT", 1)
+    monkeypatch.setitem(api.usage, "count", 0)
+    http = TestClient(api.app)
+
+    def post():
+        return http.post("/api/ask", data={"question": "ribosome"},
+                         files=[("files", ("biology.md", open("examples/biology.md", "rb")))])
+
+    assert post().status_code == 200
+    assert post().status_code == 429
